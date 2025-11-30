@@ -1,27 +1,3 @@
-async function send(messages) {
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': process.env.ANTHROPIC_API_KEY,
-      'anthropic-version': '2023-06-01'
-    },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 4096,
-      messages,
-      tools: [
-        { name: 'read_file', input_schema: { type: 'object', properties: { path: { type: 'string' } } } },
-        { name: 'write_file', input_schema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } } } },
-        { name: 'execute_command', input_schema: { type: 'object', properties: { command: { type: 'string' } } } },
-        { name: 'list_files', input_schema: { type: 'object', properties: { path: { type: 'string' } } } },
-      ],
-    })
-  });
-  if (!response.ok) throw new Error(`${response.status} - ${await response.text()}`);
-  return await response.json();
-}
-
 console.log('\x1b[96mnanoagent\x1b[0m');
 const fs = require('fs');
 const { execSync } = require('child_process');
@@ -36,7 +12,29 @@ process.stdin.on('data', async (data) => {
   process.stdout.write('\n\x1b[96mAI\x1b[0m❯ ');
 
   while (processing) {
-    const res = await send(history, []);
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': process.env.ANTHROPIC_API_KEY,
+        'anthropic-version': '2023-06-01'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 4096,
+        messages: history,
+        tools: [
+          { name: 'read_file', input_schema: { type: 'object', properties: { path: { type: 'string' } } } },
+          { name: 'write_file', input_schema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } } } },
+          { name: 'execute_command', input_schema: { type: 'object', properties: { command: { type: 'string' } } } },
+          { name: 'list_files', input_schema: { type: 'object', properties: { path: { type: 'string' } } } },
+        ],
+      })
+    });
+
+    if (!response.ok) throw new Error(`${response.status} - ${await response.text()}`);
+
+    const res = await response.json();
     history.push({ role: 'assistant', content: res.content });
     console.log(res.content.map(r => r.text || ` \x1b[96m${r.name}\x1b[0m(${r.path||r.command||''})\n`).join(''));
 
@@ -45,7 +43,6 @@ process.stdin.on('data', async (data) => {
 
       for (const block of res.content) {
         if (block.type === 'tool_use') {
-          throw new Error('asd');
           results.push({
             type: 'tool_result',
             tool_use_id: block.id,
