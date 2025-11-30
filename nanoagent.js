@@ -1,11 +1,12 @@
-console.log('\x1b[96mnanoagent\x1b[0m');
 const fs = require('fs');
 const { execSync } = require('child_process');
-let prompt; (prompt = () => process.stdout.write('\n\x1b[0m\x1b[35myou\x1b[0m❯ '))();
 const history = [];
-let processing = false;
+let prompt, processing = false;
 
-process.stdin.on('data', async (data) => {
+console.log('\x1b[96mnanoagent\x1b[0m');
+(prompt = () => process.stdout.write('\n\x1b[0m\x1b[35myou\x1b[0m❯ '))();
+
+process.stdin.on('data', data => Promise.resolve((async data => {
   if (processing) return;
   processing = true;
   history.push({ role: 'user', content: data.toString().trim() });
@@ -20,7 +21,7 @@ process.stdin.on('data', async (data) => {
         'anthropic-version': '2023-06-01'
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
+        model: 'claude-sonnet-4-5-20250929',
         max_tokens: 4096,
         messages: history,
         tools: [
@@ -36,6 +37,7 @@ process.stdin.on('data', async (data) => {
 
     const res = await response.json();
     history.push({ role: 'assistant', content: res.content });
+
     console.log(res.content.map(r => r.text || ` \x1b[96m${r.name}\x1b[0m(${r.path||r.command||''})\n`).join(''));
 
     if (res.stop_reason === 'tool_use') {
@@ -64,4 +66,4 @@ process.stdin.on('data', async (data) => {
   }
 
   prompt();
-});
+})(data)).catch(_ => prompt(console.error(_), processing = false)))
